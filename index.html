@@ -68,7 +68,8 @@
           <p class="t-lead">Get a punch whenever you spend $10 or more at an independent East Village spot, then spend your punches at any Nibblr restaurant, not just where you earned them.</p>
 
           <!-- Waitlist: email only, then one optional question, then a share link.
-               Both steps post to Formspark in the background and share the sign-up's code. -->
+               Both steps post to our API (api.joinnibblr.com) in the background; if it can't be
+               reached, to Formspark (the forms' action) instead, imported later. -->
           <div class="hero-form waitlist" id="waitlist" data-waitlist>
             <form class="waitlist-step wl-form" action="https://submit-form.com/71qjJs8oy" method="POST" novalidate>
               <p class="t-h4 wl-heading" hidden></p>
@@ -80,7 +81,7 @@
                 </div>
               </div>
               <!-- Spam honeypot: hidden from people, filled in by bots -->
-              <input type="checkbox" name="_honeypot" style="display:none" tabindex="-1" autocomplete="off" />
+              <input type="text" name="wl_hp" class="wl-hp" style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden" tabindex="-1" autocomplete="off" aria-hidden="true" />
               <p class="error-msg form-error" role="alert" hidden><svg aria-hidden="true"><use href="#i-alert"/></svg><span></span></p>
               <p class="t-fine">Free. Launching in the East Village in January 2027. We’ll only email you about Nibblr. <a href="privacy.html">Privacy</a></p>
             </form>
@@ -104,7 +105,7 @@
             <div class="waitlist-step wl-joined" hidden>
               <div class="notice" role="status">
                 <span class="tick"><svg aria-hidden="true"><use href="#i-check"/></svg></span>
-                <div><p class="t-h4">You’re all set.</p><p class="t-small muted">We’ll email you when the first spots are announced.</p></div>
+                <div><p class="t-h4">You’re all set.</p><p class="t-small muted">We’ll email you when Nibblr launches.</p></div>
               </div>
               <div class="field">
                 <label class="label" for="wl-share">Invite friends who eat around here</label>
@@ -286,7 +287,7 @@
         <div class="wrap band-inner">
           <div class="band-copy">
             <h2 class="t-h2" id="closing-title">Be one of the first in the East Village.</h2>
-            <p class="t-lead muted">Free to join. Nibblr launches in January 2027, and we’ll let you know when the first spots are announced.</p>
+            <p class="t-lead muted">Free to join. Nibblr launches in January 2027, and we’ll let you know when it does.</p>
             <div class="band-form waitlist" id="waitlist-band" data-waitlist>
             <form class="waitlist-step wl-form" action="https://submit-form.com/71qjJs8oy" method="POST" novalidate>
               <div>
@@ -297,7 +298,7 @@
                 </div>
               </div>
               <!-- Spam honeypot: hidden from people, filled in by bots -->
-              <input type="checkbox" name="_honeypot" style="display:none" tabindex="-1" autocomplete="off" />
+              <input type="text" name="wl_hp" class="wl-hp" style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden" tabindex="-1" autocomplete="off" aria-hidden="true" />
               <p class="error-msg form-error" role="alert" hidden><svg aria-hidden="true"><use href="#i-alert"/></svg><span></span></p>
               <p class="t-fine">Free. Launching in the East Village in January 2027. We’ll only email you about Nibblr. <a href="privacy.html">Privacy</a></p>
             </form>
@@ -321,7 +322,7 @@
             <div class="waitlist-step wl-joined" hidden>
               <div class="notice" role="status">
                 <span class="tick"><svg aria-hidden="true"><use href="#i-check"/></svg></span>
-                <div><p class="t-h4">You’re all set.</p><p class="t-small muted">We’ll email you when the first spots are announced.</p></div>
+                <div><p class="t-h4">You’re all set.</p><p class="t-small muted">We’ll email you when Nibblr launches.</p></div>
               </div>
               <div class="field">
                 <label class="label" for="band-share">Invite friends who eat around here</label>
@@ -362,8 +363,17 @@
         var email = '';
         var code = '';
 
-        // A short random code per sign-up. It labels the rows in the sheet and
-        // goes in the person's share link, so their friends' sign-ups point back to them.
+        // Our API; on this laptop, the local one.
+        var API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http://localhost:3000' : 'https://api.joinnibblr.com';
+        // What the API gave this sign-up, so only this browser can add the spots answer.
+        var editToken = '';
+        // 'api', or 'formspark' when our API couldn't be reached and the sign-up went there.
+        var sentTo = 'api';
+        var GENERIC_ERROR = "That didn't go through. Please try again, or email hello@joinnibblr.com.";
+
+        // A short random code, made here only when a sign-up falls back to Formspark (the API
+        // makes everyone else's). It goes in the person's share link, so their friends'
+        // sign-ups point back to them.
         function newCode() {
           var alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
           var bytes = new Uint8Array(6);
@@ -393,32 +403,100 @@
           if (field) { field.setAttribute('aria-invalid', 'true'); field.focus(); }
         }
 
-        // Posts to Formspark as JSON; the button shows progress and errors appear under it.
-        function send(target, data, busyLabel) {
+        // One JSON request, given up after 15 seconds. Resolves with the status and body;
+        // rejects with `unreachable` set when the server couldn't be reached or failed (5xx).
+        function request(method, url, data) {
+          var controller = window.AbortController ? new AbortController() : null;
+          var timer = controller && setTimeout(function () { controller.abort(); }, 15000);
+          return fetch(url, {
+            method: method,
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify(data),
+            signal: controller ? controller.signal : undefined
+          })
+            .then(function (response) {
+              return response.text().then(function (text) {
+                var body = {};
+                try { body = text ? JSON.parse(text) : {}; } catch (e) {}
+                if (response.status >= 500) throw { unreachable: true };
+                return { status: response.status, body: body };
+              });
+            }, function () { throw { unreachable: true }; })
+            .finally(function () { if (timer) clearTimeout(timer); });
+        }
+
+        // The API, tried once more two seconds later if it couldn't be reached.
+        function callApi(method, path, data) {
+          return request(method, API + path, data).catch(function (err) {
+            if (!err.unreachable) throw err;
+            return new Promise(function (resolve) { setTimeout(resolve, 2000); })
+              .then(function () { return request(method, API + path, data); });
+          });
+        }
+
+        // The fallback: the same answer to Formspark, marked so it's imported later.
+        function sendToFormspark(target, data) {
+          data.fallback = true;
+          return request('POST', target.action, data).then(function (result) {
+            if (result.status >= 400) throw { unreachable: true };
+          });
+        }
+
+        // Runs `work` with the button showing progress; a rejection with a `message` shows it
+        // under the button, anything else the general error.
+        function busy(target, busyLabel, work) {
           var button = target.querySelector('button[type=submit]');
           var error = target.querySelector('.form-error');
-          var errorText = error.querySelector('span');
           var label = button.textContent;
           button.disabled = true;
           button.setAttribute('aria-busy', 'true'); // looks busy, not unavailable
           button.textContent = busyLabel;
           error.hidden = true;
-          return fetch(target.action, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-            body: JSON.stringify(data)
-          })
-            .then(function (response) {
-              if (!response.ok) throw new Error('HTTP ' + response.status);
-            })
-            .finally(function () { button.removeAttribute('aria-busy'); })
-            .catch(function (err) {
-              errorText.textContent = "That didn't go through. Please try again, or email hello@joinnibblr.com.";
-              error.hidden = false;
+          return work()
+            .finally(function () {
+              button.removeAttribute('aria-busy');
               button.disabled = false;
               button.textContent = label;
+            })
+            .catch(function (err) {
+              error.querySelector('span').textContent = (err && err.message) || GENERIC_ERROR;
+              error.hidden = false;
               throw err;
             });
+        }
+
+        // Joins with the API; if it can't be reached, with Formspark. Resolves with
+        // { code, already }.
+        function join(target, data) {
+          return callApi('POST', '/waitlist', data).then(function (result) {
+            if (result.status >= 400) throw { message: result.body.message || GENERIC_ERROR };
+            sentTo = 'api';
+            editToken = result.body.edit_token;
+            return { code: result.body.code, already: !!result.body.already };
+          }, function (err) {
+            if (!err.unreachable) throw err;
+            var fallbackCode = newCode();
+            var fallback = { email: data.email, ref: data.ref, code: fallbackCode };
+            if (data.website) fallback._honeypot = 'on';
+            return sendToFormspark(target, fallback).then(function () {
+              sentTo = 'formspark';
+              return { code: fallbackCode, already: false };
+            });
+          });
+        }
+
+        // Saves the spots answer where the sign-up went.
+        function sendSpots(target, spots) {
+          var toFormspark = function () { return sendToFormspark(target, { email: email, code: code, spots: spots }); };
+          if (sentTo === 'formspark') return toFormspark();
+          return callApi('PUT', '/waitlist/spots', { code: code, edit_token: editToken, spots: spots }).then(function (result) {
+            // 403: this browser's token was replaced (signed up again elsewhere). They're on
+            // the list either way, so don't stand in their way.
+            if (result.status >= 400 && result.status !== 403) throw { message: result.body.message || GENERIC_ERROR };
+          }, function (err) {
+            if (!err.unreachable) throw err;
+            return toFormspark();
+          });
         }
 
         function part(widget, name) { return widget.querySelector(name); }
@@ -430,9 +508,10 @@
         }
 
         // Every form on the page switches to the share link.
-        function showJoinedEverywhere(withCode) {
+        function showJoinedEverywhere(withCode, already) {
           widgets.forEach(function (widget) {
             var shareButton = part(widget, '.wl-share-button');
+            part(widget, '.wl-joined .t-h4').textContent = already ? 'You’re already on the list.' : 'You’re all set.';
             part(widget, '.wl-share-url').value = 'https://joinnibblr.com/?ref=' + withCode;
             if (navigator.share) shareButton.textContent = 'Share';
             showOnly(widget, '.wl-joined');
@@ -476,13 +555,15 @@
               return;
             }
             email = form.elements.email.value.trim();
-            code = newCode();
-            var data = { email: email, ref: refFromLink(), code: code };
-            if (form.elements._honeypot.checked) data._honeypot = 'on';
-            send(form, data, 'Joining…').then(function () {
-              form.querySelector('button[type=submit]').textContent = 'Join the waitlist';
-              form.querySelector('button[type=submit]').disabled = false;
+            var data = { email: email, ref: refFromLink(), website: form.elements.wl_hp.value };
+            busy(form, 'Joining…', function () { return join(form, data); }).then(function (joined) {
+              code = joined.code;
               try { localStorage.setItem(STORAGE_KEY, code); } catch (e) {}
+              // Already on the list: they answered (or skipped) the question before.
+              if (joined.already) {
+                showJoinedEverywhere(code, true);
+                return;
+              }
               // This form asks the follow-up question; any other form goes straight to the share link.
               widgets.forEach(function (other) {
                 if (other === widget) return;
@@ -502,8 +583,9 @@
               showInvalid(spotsForm, 'Name a spot or two, or skip this question.');
               return;
             }
-            var data = { email: email, code: code, spots: spotsForm.elements.spots.value.trim() };
-            send(spotsForm, data, 'Sending…').then(function () { showJoinedEverywhere(code); }, function () {});
+            var spots = spotsForm.elements.spots.value.trim();
+            busy(spotsForm, 'Sending…', function () { return sendSpots(spotsForm, spots); })
+              .then(function () { showJoinedEverywhere(code); }, function () {});
           });
 
           part(widget, '.wl-skip').addEventListener('click', function () {
@@ -515,7 +597,7 @@
         widgets.forEach(function (widget) {
           part(widget, '.wl-reset').addEventListener('click', function () {
             try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
-            email = ''; code = '';
+            email = ''; code = ''; editToken = ''; sentTo = 'api';
             widgets.forEach(function (w) {
               w.querySelectorAll('form').forEach(function (f) { f.reset(); });
               w.querySelectorAll('.form-error').forEach(function (e) { e.hidden = true; });
