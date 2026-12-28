@@ -592,6 +592,13 @@ a { color: inherit; }
 /* Restaurants page: the audience sits beside the wordmark as a lockup, never above the headline */
 .nav-brand { display: inline-flex; align-items: baseline; gap: 0.45em; }
 .nav-where { font-size: var(--text-small); font-weight: 600; color: var(--color-text-muted); white-space: nowrap; }
+/* The name and the link beside it each stay on one line; on phones "for restaurants" goes under the name */
+.site-nav .wordmark, .site-nav .link { white-space: nowrap; }
+@media (max-width: 30rem) {
+  .site-nav .wordmark { font-size: 1.3rem; }
+  .nav-brand { flex-direction: column; gap: 0.3rem; }
+}
+@media (max-width: 22rem) { .site-nav .wordmark { font-size: 1.05rem; } }
 
 .section { padding-block: var(--space-section); border-top: var(--rule-double); }
 .section-head { display: grid; gap: var(--space-4); max-width: 40rem; margin-bottom: var(--space-7); }
