@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://joinnibblr.com/sitemap.xml
+Sitemap: https://joinhungrygoose.com/sitemap.xml
