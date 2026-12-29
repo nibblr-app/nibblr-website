@@ -636,6 +636,14 @@ a { color: inherit; }
 .rewards .receipt-object { justify-self: center; }
 @media (max-width: 56rem) { .rewards { grid-template-columns: 1fr; gap: var(--space-7); } }
 
+/* The goose, walking along the closing band's top edge as if it were the sidewalk */
+.goose-walk { position: relative; height: 0; }
+.goose-walk img { position: absolute; left: 34%; bottom: -3px; width: 5rem; height: auto; }
+@media (max-width: 56rem) {
+  .goose-walk img { left: calc(var(--gutter) + 0.5rem); width: 2.6rem; }
+  .section:has(+ .band > .goose-walk) .receipt-object { margin-bottom: var(--space-5); } /* the receipt hangs right above: headroom for the goose */
+}
+
 /* Closing ink band: the sign-up again, beside an empty card (the page opens and closes on the card) */
 .band-inner { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: var(--space-9); align-items: center; padding-block: var(--space-section); }
 .band-copy { display: grid; gap: var(--space-5); justify-items: start; }
