@@ -584,6 +584,16 @@ a { color: inherit; }
   .hero-card .pc-foot { margin-top: var(--space-3); padding-top: var(--space-3); }
 }
 
+/* The goose, peeking over the hero card and eyeing the punches. Behind the card, which hides the
+   cut end of its neck; sized and placed as shares of the card's width. */
+.card-button:has(> .card-goose) { position: relative; isolation: isolate; max-width: var(--card-max); }
+.card-goose { position: absolute; z-index: -1; right: 16.5%; bottom: 100%; width: 17.3%; height: auto; margin-bottom: -4.1%; }
+@media (max-width: 56rem) {
+  .card-button:has(> .card-goose) { max-width: var(--card-max-phone); }
+  .card-goose { width: 15%; margin-bottom: -3.6%; }
+  .hero-card:has(.card-goose) { margin-top: var(--space-6); } /* headroom under the headline */
+}
+
 /* ==========================================================================
    PAGE LAYOUT
    ========================================================================== */
