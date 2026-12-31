@@ -190,6 +190,8 @@
   /* The showcase stamp mirrors the app's punch moment (mobile/lib/constants/punch_animation_constants.dart) */
   --dur-stamp-showcase:   1500ms; /* stampTotal */
   --delay-stamp-showcase: 700ms;  /* the app's 500ms beat, plus time for the page to settle */
+  --dur-goose-peek:       520ms;  /* the goose comes up from behind the hero card */
+  --delay-goose-peek:     1950ms; /* 350ms after the stamp lands, as the card settles: it heard that */
   --stamp-impact:         0.6;    /* impactAt (900ms) as a fraction of the stamp: count and footer update here */
   --dur-count-roll:       350ms;  /* countUpDuration */
   --dur-footer-crossfade: 360ms;  /* footerCrossfade: out over the first half, in over the second */
@@ -587,7 +589,9 @@ a { color: inherit; }
 /* The goose, peeking over the hero card and eyeing the punches. Behind the card, which hides the
    cut end of its neck; sized and placed as shares of the card's width. */
 .card-button:has(> .card-goose) { position: relative; isolation: isolate; max-width: var(--card-max); }
-.card-goose { position: absolute; z-index: -1; right: 16.5%; bottom: 100%; width: 17.3%; height: auto; margin-bottom: -4.1%; }
+.card-goose { position: absolute; z-index: -1; right: 16.5%; bottom: 100%; width: 17.3%; height: auto; margin-bottom: -4.1%; animation: goose-peek var(--dur-goose-peek) var(--ease-out-cubic) var(--delay-goose-peek) both; }
+@keyframes goose-peek { from { transform: translateY(92%); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .card-goose { animation: none; } }
 @media (max-width: 56rem) {
   .card-button:has(> .card-goose) { max-width: var(--card-max-phone); }
   .card-goose { width: 15%; margin-bottom: -3.6%; }
